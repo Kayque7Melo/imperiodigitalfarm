@@ -13,6 +13,9 @@
     .status { display: flex; gap: 10px; align-items: center; margin-top: 24px; padding: 15px; border-radius: 12px; background: #edf7f1; color: #156440; font-weight: 700; }
     .dot { width: 10px; height: 10px; border-radius: 100%; background: #29a869; }
     code { background: #f0f5f9; padding: 3px 6px; border-radius: 5px; }
+    footer { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 14px; }
+    a { color: #2767bd; font-weight: 700; text-decoration: none; }
+    a:hover { text-decoration: underline; }
   </style>
   <main>
     <div class="eyebrow">IMPÉRIO DIGITAL ADS</div>
@@ -20,6 +23,11 @@
     <p>Serviço de webhook e mensageria da WhatsApp Cloud API. A configuração e as chaves ficam protegidas no ambiente do projeto.</p>
     <div class="status"><i class="dot"></i><span id="status">Verificando serviço…</span></div>
     <p>O endpoint de status é <code>/api/health</code>. O callback da Meta é <code>/api/webhook</code>.</p>
+    <footer>
+      <a href="/politica-de-privacidade.html">Política de Privacidade</a>
+      <a href="/termos-de-servico.html">Termos de Serviço</a>
+      <a href="/exclusao-de-dados.html">Exclusão de Dados</a>
+    </footer>
   </main>
   <script>
     fetch('/api/health').then(r => r.ok ? r.json() : Promise.reject()).then(data => {
