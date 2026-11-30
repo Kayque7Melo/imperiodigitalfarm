@@ -1,0 +1,10 @@
+{
+  "name": "imperio-digital-farm-backend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Webhook e mensageria da WhatsApp Cloud API para a Império Digital",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}
