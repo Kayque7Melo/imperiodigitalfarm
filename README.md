@@ -19,6 +19,8 @@ Backend para receber eventos da WhatsApp Cloud API, validá-los, deduplicá-los 
 | `POST /api/webhook` | Recebe mensagens oficiais da Meta com assinatura HMAC. |
 | `GET /api/messages` | Retorna o histórico. Exige `Authorization: Bearer DASHBOARD_API_KEY`. |
 | `POST /api/messages` | Envia texto pela Cloud API. Exige a mesma autorização. |
+| `GET /api/dashboard` | Métricas agregadas de mensagens e ranking de operações. Exige autorização. |
+| `POST /api/operations` | Registra uma operação concluída por um sistema confiável; não deve ser chamado pelo navegador. |
 
 Exemplo de envio:
 
