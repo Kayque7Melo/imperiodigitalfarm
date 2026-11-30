@@ -1,8 +1,9 @@
-const { dashboardAuthorized, json } = require('../lib/http');
+const { dashboardAuthorized, json, preflight } = require('../lib/http');
 const { appBaseUrl, createState, finalize, publicConfig, validId } = require('../lib/onboarding');
 const { stationById } = require('../lib/store');
 
 module.exports = async function onboarding(req, res) {
+  if (preflight(req, res)) return;
   if (req.method === 'GET') {
     if (req.query?.action === 'config') return json(res, 200, publicConfig());
     return json(res, 200, { service: 'meta-embedded-signup', redirectUri: `${appBaseUrl(req)}/onboarding.html` });

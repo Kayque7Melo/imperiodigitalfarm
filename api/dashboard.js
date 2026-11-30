@@ -1,7 +1,8 @@
-const { dashboardAuthorized, json } = require('../lib/http');
+const { dashboardAuthorized, json, preflight } = require('../lib/http');
 const { recentEvents, recentOperations, stations } = require('../lib/store');
 
 module.exports = async function dashboard(req, res) {
+  if (preflight(req, res)) return;
   if (!dashboardAuthorized(req)) return json(res, 401, { error: 'Não autorizado' });
   if (req.method !== 'GET') return json(res, 405, { error: 'Método não permitido' });
   const [messages, operations, connectedStations] = await Promise.all([recentEvents(1000), recentOperations(1000), stations()]);

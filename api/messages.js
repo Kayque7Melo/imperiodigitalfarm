@@ -1,8 +1,9 @@
-const { dashboardAuthorized, json } = require('../lib/http');
+const { dashboardAuthorized, json, preflight } = require('../lib/http');
 const { recentEvents, stationById } = require('../lib/store');
 const { sendText } = require('../lib/whatsapp');
 
 module.exports = async function messages(req, res) {
+  if (preflight(req, res)) return;
   if (!dashboardAuthorized(req)) return json(res, 401, { error: 'Não autorizado' });
   if (req.method === 'GET') {
     const limit = Math.max(1, Math.min(100, Number(req.query?.limit) || 50));

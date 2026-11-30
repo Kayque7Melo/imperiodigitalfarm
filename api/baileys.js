@@ -22,7 +22,7 @@
  * (PostgreSQL/ memória) — este proxy apenas encaminha as consultas.
  */
 
-const { dashboardAuthorized, json } = require('../lib/http');
+const { dashboardAuthorized, json, preflight } = require('../lib/http');
 const {
   saveBaileysStation, getBaileysStation, allBaileysStations
 } = require('../lib/store');
@@ -62,6 +62,8 @@ function baileysConfigured() {
 // ── Handler ───────────────────────────────────────────────────────────────────
 
 module.exports = async function baileys(req, res) {
+  // Responde ao preflight CORS (OPTIONS) antes de qualquer verificação de auth.
+  if (preflight(req, res)) return;
   if (!dashboardAuthorized(req)) return json(res, 401, { error: 'Não autorizado' });
 
   const action = req.query?.action || req.body?.action;

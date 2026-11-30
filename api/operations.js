@@ -1,8 +1,9 @@
 const crypto = require('crypto');
-const { dashboardAuthorized, json } = require('../lib/http');
+const { dashboardAuthorized, json, preflight } = require('../lib/http');
 const { saveOperation } = require('../lib/store');
 
 module.exports = async function operations(req, res) {
+  if (preflight(req, res)) return;
   if (!dashboardAuthorized(req)) return json(res, 401, { error: 'Não autorizado' });
   if (req.method !== 'POST') return json(res, 405, { error: 'Método não permitido' });
   const { agent, type, reference } = req.body || {};
