@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/*.js": { "maxDuration": 15 }
+    "api/*.js": { "maxDuration": 15 },
+    "api/baileys.js": { "maxDuration": 60 }
   }
 }
