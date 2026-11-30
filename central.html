@@ -366,7 +366,10 @@ function renderStationSelect() {
     $stationSelect.appendChild(opt);
   }
   if (prev && sessions.find(s => s.stationId === prev)) $stationSelect.value = prev;
-  if ($stationSelect.value) onStationChange($stationSelect.value);
+  // Só (re)inicia o stream quando a seleção realmente muda — evita derrubar o
+  // SSE em tempo real a cada atualização periódica da lista de funcionários.
+  const next = $stationSelect.value;
+  if (next && next !== currentStation) onStationChange(next);
 }
 
 // ── Criar funcionário ────────────────────────────────────────────────────────
@@ -408,6 +411,7 @@ async function onStationChange(id) {
   stopEventStream();
   if (!id) return;
   await loadChats();
+  if (currentStation !== id) return; // a seleção mudou durante o await
   startEventStream(id);
 }
 
