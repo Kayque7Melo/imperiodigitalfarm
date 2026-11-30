@@ -2,6 +2,14 @@ const { json, verifiedSignature } = require('../lib/http');
 const { inboundEvents } = require('../lib/whatsapp');
 const { configured, once, saveEvent } = require('../lib/store');
 
+async function readBody(req) {
+  if (Buffer.isBuffer(req.rawBody)) return req.rawBody;
+  if (typeof req.rawBody === 'string') return Buffer.from(req.rawBody);
+  const chunks = [];
+  for await (const chunk of req) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks);
+}
+
 module.exports = async function webhook(req, res) {
   if (req.method === 'GET') {
     const query = req.query || {};
@@ -12,9 +20,11 @@ module.exports = async function webhook(req, res) {
   }
   if (req.method !== 'POST') return json(res, 405, { error: 'Método não permitido' });
   if (!configured()) return json(res, 503, { error: 'Configure Redis REST antes de receber eventos em produção.' });
-  if (!verifiedSignature(req, process.env.WHATSAPP_APP_SECRET)) return json(res, 401, { error: 'Assinatura inválida' });
   try {
-    for (const event of inboundEvents(req.body || {})) if (await once(event.id)) await saveEvent(event);
+    const raw = await readBody(req);
+    if (!verifiedSignature(raw, req.headers['x-hub-signature-256'], process.env.WHATSAPP_APP_SECRET)) return json(res, 401, { error: 'Assinatura inválida' });
+    const payload = JSON.parse(raw.toString('utf8'));
+    for (const event of inboundEvents(payload)) if (await once(event.id)) await saveEvent(event);
     return res.status(200).send('EVENT_RECEIVED');
   } catch (error) {
     console.error('webhook_error', error.message);
