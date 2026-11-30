@@ -11,13 +11,19 @@ Backend para receber eventos da WhatsApp Cloud API, validá-los, deduplicá-los 
 5. Preencha `META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID` e `APP_BASE_URL`. Em **Facebook Login for Business**, inclua exatamente `https://SEU-DOMINIO/onboarding.html` nas URIs de redirecionamento OAuth válidas e `https://SEU-DOMINIO` nos domínios permitidos do SDK JavaScript.
 6. Faça o deploy. Use `https://SEU-DOMINIO/api/webhook` como Callback URL no painel da Meta e informe o mesmo `WHATSAPP_VERIFY_TOKEN`. Assine o campo `messages`.
 
-## Conexão por estação (Embedded Signup oficial)
+## Conexão oficial por estação (Embedded Signup)
 
 1. Um operador autenticado pelo backend chama `POST /api/onboarding` com `Authorization: Bearer DASHBOARD_API_KEY` e `{"action":"start","stationId":"mesa-ana","agent":"Ana"}`.
 2. Abra a `launchUrl` devolvida. Ela apresenta o fluxo hospedado da Meta, recebe somente o código OAuth curto e os IDs da WABA/número retornados pela Meta.
 3. O servidor troca o código usando o segredo do app, inscreve o webhook na WABA e persiste apenas o vínculo `estação → funcionário → WABA → phoneNumberId` no Redis. O token temporário não é devolvido nem gravado.
 
-Isso é o equivalente oficial para CRM/Cloud API. Não há QR, senha, cookie ou sessão do WhatsApp Web no projeto.
+Esse fluxo conecta números à WhatsApp Cloud API oficial. O token temporário não é devolvido ao navegador nem persistido pelo aplicativo.
+
+## Central WhatsApp com Baileys (opcional)
+
+O repositório também inclui uma Central WhatsApp baseada em Baileys, servida por `central.html` e pelo serviço independente em `baileys-server/`. Esse modo conecta uma sessão do WhatsApp Web por QR Code ou código de pareamento e exige um servidor Node separado; ele não roda nas funções serverless da Vercel. Configure `BAILEYS_SERVER_URL`, `BAILEYS_SERVER_SECRET` e, se necessário, `BAILEYS_CLIENT_ID` no backend da Vercel. No serviço, configure o mesmo segredo e `DATABASE_URL` para persistência durável das sessões. Consulte `baileys-server/README.md` para implantação.
+
+As sessões Baileys usam credenciais do WhatsApp Web e são independentes dos vínculos oficiais Cloud API criados pelo Embedded Signup. Escolha o modo adequado à sua integração e às regras aplicáveis da plataforma.
 
 ## Endpoints
 
@@ -42,4 +48,4 @@ curl -X POST https://SEU-DOMINIO/api/messages \
   -d '{"stationId":"mesa-ana","to":"5511999999999","text":"Olá!"}'
 ```
 
-O backend não coleta senhas de clientes e não automatiza logins ou verificações. O jogo deve consultar `GET /api/messages` com credenciais de servidor, nunca expor tokens no navegador.
+O backend não coleta senhas de clientes nem automatiza verificações. Clientes devem consultar `GET /api/messages` com credenciais de servidor; não exponha tokens de integração no navegador.

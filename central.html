@@ -22,6 +22,8 @@ body{font:14px/1.4 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:va
 .station-select{background:var(--surface2);border:1px solid var(--surface3);color:var(--text);border-radius:var(--radius);padding:6px 10px;font-size:13px;cursor:pointer}
 #connect-btn{background:var(--green);color:#fff;border:0;border-radius:var(--radius);padding:8px 14px;font:600 13px "Segoe UI",sans-serif;cursor:pointer;white-space:nowrap}
 #connect-btn:hover{background:var(--green-dark)}
+#add-station-btn{background:var(--surface2);color:var(--text3);border:1px solid var(--surface3);border-radius:var(--radius);padding:8px 12px;font:600 13px "Segoe UI",sans-serif;cursor:pointer;white-space:nowrap}
+#add-station-btn:hover{background:var(--surface3);color:var(--text)}
 .status-dot{width:8px;height:8px;border-radius:50%;background:#8696a0;flex-shrink:0}
 .status-dot.connected{background:#00c853}
 .status-dot.connecting{background:#ffc107;animation:pulse 1.2s infinite}
@@ -137,6 +139,7 @@ body{font:14px/1.4 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:va
   <select id="station-select" class="station-select">
     <option value="">Carregando estações…</option>
   </select>
+  <button id="add-station-btn" title="Adicionar funcionário">+ Funcionário</button>
   <button id="connect-btn">Conectar</button>
 </div>
 
@@ -295,11 +298,13 @@ let chats = [];
 let messages = [];
 let eventSource = null;
 let pollTimer = null;
+let eventAbort = null;
 
 // ── DOM ──────────────────────────────────────────────────────────────────────
 const $stationSelect = document.getElementById('station-select');
 const $stationDot    = document.getElementById('station-dot');
 const $connectBtn    = document.getElementById('connect-btn');
+const $addStationBtn = document.getElementById('add-station-btn');
 const $chatList      = document.getElementById('chat-list');
 const $emptySidebar  = document.getElementById('empty-sidebar');
 const $search        = document.getElementById('search');
@@ -334,32 +339,59 @@ document.querySelectorAll('.tab').forEach(btn => {
   });
 });
 
-// ── Sessions ─────────────────────────────────────────────────────────────────
-async function loadSessions() {
+// ── Funcionários (estações) ──────────────────────────────────────────────────
+// Lista TODOS os funcionários registrados (conectados ou não), para que cada
+// um tenha seu próprio WhatsApp e possa ser selecionado individualmente.
+async function loadStations() {
   try {
-    const data = await apiFetch({ action: 'sessions' });
-    sessions = data.sessions || [];
+    const data = await apiFetch({ action: 'stations' });
+    sessions = data.stations || [];
     renderStationSelect();
     updateDot();
-  } catch (e) { console.warn('loadSessions', e.message); }
+  } catch (e) { console.warn('loadStations', e.message); }
 }
 
 function renderStationSelect() {
   const prev = $stationSelect.value;
   $stationSelect.innerHTML = '';
   if (!sessions.length) {
-    $stationSelect.innerHTML = '<option value="">Nenhuma estação</option>';
+    $stationSelect.innerHTML = '<option value="">Nenhum funcionário</option>';
     return;
   }
   for (const s of sessions) {
     const opt = document.createElement('option');
     opt.value = s.stationId;
     const statusIcon = s.status === 'connected' ? '🟢' : s.status === 'connecting' ? '🟡' : '⚪';
-    opt.textContent = `${statusIcon} ${s.agent} (${s.stationId})`;
+    opt.textContent = `${statusIcon} ${s.agent || s.stationId} (${s.stationId})`;
     $stationSelect.appendChild(opt);
   }
   if (prev && sessions.find(s => s.stationId === prev)) $stationSelect.value = prev;
   if ($stationSelect.value) onStationChange($stationSelect.value);
+}
+
+// ── Criar funcionário ────────────────────────────────────────────────────────
+$addStationBtn.addEventListener('click', async () => {
+  const name = prompt('Nome do funcionário:');
+  if (!name || !name.trim()) return;
+  const agent = name.trim();
+  let stationId = slugify(agent) || ('func-' + Date.now().toString(36));
+  if (sessions.some(s => s.stationId === stationId)) {
+    stationId = `${stationId}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+  try {
+    await apiPost('register', { stationId, agent });
+    await loadStations();
+    $stationSelect.value = stationId;
+    await onStationChange(stationId);
+    openModal();
+  } catch (e) {
+    alert('Erro ao criar funcionário: ' + e.message);
+  }
+});
+
+function slugify(s) {
+  return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
 }
 
 function updateDot() {
@@ -498,21 +530,62 @@ function autoResizeTextarea() {
 // ── SSE event stream ─────────────────────────────────────────────────────────
 function startEventStream(stationId) {
   stopEventStream();
-  const url = `${API}?action=events&stationId=${encodeURIComponent(stationId)}&key=${encodeURIComponent(KEY)}`;
-  // Can't pass auth header to EventSource; we pass key as query param here
-  // (The api/baileys.js handler reads it from query if header is absent)
-  // For security we also check the header; query param is acceptable since
-  // the channel is HTTPS and the key is not a password but an API token.
-  eventSource = new EventSource(`/api/baileys?action=events&stationId=${encodeURIComponent(stationId)}`,
-    // EventSource doesn't support custom headers natively in all browsers.
-    // We use a small trick: also accept the key from a cookie set here.
-    {}
-  );
+  let stopped = false;
+  eventSource = { close() { stopped = true; eventAbort?.abort(); } };
 
-  // Fallback: poll every 5 s if SSE isn't supported
+  // Fetch permite enviar o Bearer no header; EventSource não aceita headers
+  // customizados e exigiria expor a chave na URL.
+  const handlers = new Map();
+  const source = {
+    addEventListener(name, fn) {
+      if (!handlers.has(name)) handlers.set(name, []);
+      handlers.get(name).push(fn);
+    }
+  };
+  const dispatch = (block) => {
+    let name = 'message';
+    const data = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('event:')) name = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return;
+    const event = { data: data.join('\n') };
+    for (const fn of handlers.get(name) || []) fn(event);
+  };
+
+  const connect = async () => {
+    while (!stopped) {
+      eventAbort = new AbortController();
+      try {
+        const response = await fetch(`${API}?action=events&stationId=${encodeURIComponent(stationId)}`, {
+          headers: headers(), signal: eventAbort.signal
+        });
+        if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!stopped) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || '';
+          for (const block of blocks) dispatch(block);
+        }
+      } catch (e) {
+        if (stopped) break;
+        if (e.name !== 'AbortError') console.warn('event stream', e.message);
+      }
+      if (!stopped) await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+  };
+  connect();
+
+  // Atualiza conversas mesmo em plataformas que encerram streams longos.
   pollTimer = setInterval(() => loadChats(), 5000);
 
-  eventSource.addEventListener('qr', e => {
+  source.addEventListener('qr', e => {
     const d = JSON.parse(e.data);
     if (d.qrDataUrl) {
       $qrImg.innerHTML = `<img src="${d.qrDataUrl}" alt="QR Code WhatsApp">`;
@@ -520,20 +593,20 @@ function startEventStream(stationId) {
     }
   });
 
-  eventSource.addEventListener('connected', e => {
+  source.addEventListener('connected', e => {
     const d = JSON.parse(e.data);
     showSuccess(d.profile?.name);
-    loadSessions();
+    loadStations();
     loadChats();
     closeModal();
   });
 
-  eventSource.addEventListener('disconnected', () => {
+  source.addEventListener('disconnected', () => {
     updateDot();
-    loadSessions();
+    loadStations();
   });
 
-  eventSource.addEventListener('message', e => {
+  source.addEventListener('message', e => {
     const msg = JSON.parse(e.data);
     if (msg.remoteJid === currentJid) appendBubble(msg);
     // Update chat list preview
@@ -547,7 +620,7 @@ function startEventStream(stationId) {
     renderChatList(chats);
   });
 
-  eventSource.addEventListener('pairing_code', e => {
+  source.addEventListener('pairing_code', e => {
     const d = JSON.parse(e.data);
     if (d.pairingCode) {
       $pairingCode.textContent = d.pairingCode;
@@ -557,11 +630,11 @@ function startEventStream(stationId) {
     }
   });
 
-  eventSource.onerror = () => {};
 }
 
 function stopEventStream() {
   if (eventSource) { eventSource.close(); eventSource = null; }
+  if (eventAbort) { eventAbort.abort(); eventAbort = null; }
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
 }
 
@@ -572,11 +645,11 @@ $modalOverlay.addEventListener('click', e => { if (e.target === $modalOverlay) c
 
 function openModal() {
   if (!currentStation) {
-    alert('Selecione ou crie uma estação primeiro.');
+    alert('Selecione ou crie um funcionário primeiro.');
     return;
   }
   const s = sessions.find(s => s.stationId === currentStation);
-  $modalLabel.textContent = `Estação: ${s?.agent || currentStation}`;
+  $modalLabel.textContent = `Funcionário: ${s?.agent || currentStation}`;
   $qrImg.innerHTML = '<div class="spinner"></div>';
   $qrStatus.textContent = 'Iniciando sessão…';
   $pairingWrap.style.display = 'none';
@@ -584,6 +657,14 @@ function openModal() {
   $genCodeBtn.disabled = false;
   $pairingCode.textContent = '— — — —';
   $modalOverlay.classList.add('open');
+  if (s?.status === 'connected') {
+    const num = s.phone ? formatPhone(s.phone) : '';
+    $qrImg.innerHTML = '<div style="padding:24px;text-align:center;color:#8696a0;font-size:13px">✓ Já conectado</div>';
+    $qrStatus.textContent = num ? `WhatsApp ${num} já está conectado.` : 'Este número já está conectado.';
+    $phoneStatus.textContent = 'Este funcionário já está conectado.';
+    $genCodeBtn.disabled = true;
+    return;
+  }
   startQrSession();
 }
 
@@ -665,8 +746,8 @@ $phoneInput.addEventListener('input', () => {
 });
 
 // ── Init ──────────────────────────────────────────────────────────────────────
-loadSessions();
-setInterval(loadSessions, 15000);
+loadStations();
+setInterval(loadStations, 15000);
 
 })();
 </script>

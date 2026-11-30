@@ -7,19 +7,23 @@
  *
  * Rotas suportadas (via query string ?action=...):
  *
- *   GET  ?action=sessions                   — lista sessões
+ *   GET  ?action=stations                   — funcionários/estações registrados
+ *   GET  ?action=sessions                   — lista sessões ativas
  *   GET  ?action=session&stationId=X        — info de uma sessão
+ *   POST ?action=register                   — { stationId, agent }
  *   POST ?action=start                      — { stationId, agent, phoneNumber? }
  *   POST ?action=logout                     — { stationId }
  *   POST ?action=send                       — { stationId, to, text }
  *   GET  ?action=chats&stationId=X          — lista de conversas da estação
  *   GET  ?action=messages&stationId=X&jid=Y — mensagens de uma conversa
  *   GET  ?action=events&stationId=X         — SSE proxy para eventos em tempo real
+ *
+ * O histórico de conversas e mensagens é persistido no servidor Baileys
+ * (PostgreSQL/ memória) — este proxy apenas encaminha as consultas.
  */
 
 const { dashboardAuthorized, json } = require('../lib/http');
 const {
-  saveBaileysMessage, getChatList, getChatMessages,
   saveBaileysStation, getBaileysStation, allBaileysStations
 } = require('../lib/store');
 
@@ -38,7 +42,10 @@ async function baileysRequest(path, { method = 'GET', body } = {}) {
     method,
     headers: {
       Authorization: `Bearer ${secret}`,
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      // Um deployment representa um único cliente; o servidor também aceita
+      // isolamento por cliente e usa "default" para instalações existentes.
+      'X-Client-Id': process.env.BAILEYS_CLIENT_ID || 'default'
     }
   };
   if (body) opts.body = JSON.stringify(body);
@@ -58,6 +65,20 @@ module.exports = async function baileys(req, res) {
   if (!dashboardAuthorized(req)) return json(res, 401, { error: 'Não autorizado' });
 
   const action = req.query?.action || req.body?.action;
+
+  // ── GET: stations (funcionários) ──
+  if (req.method === 'GET' && action === 'stations') {
+    if (!baileysConfigured()) {
+      const stored = await allBaileysStations();
+      return json(res, 200, { stations: stored, configured: false });
+    }
+    try {
+      const data = await baileysRequest('/stations');
+      return json(res, 200, { stations: data.stations || [], configured: true });
+    } catch (err) {
+      return json(res, 502, { error: err.message });
+    }
+  }
 
   // ── GET: sessions list ──
   if (req.method === 'GET' && action === 'sessions') {
@@ -95,8 +116,14 @@ module.exports = async function baileys(req, res) {
   if (req.method === 'GET' && action === 'chats') {
     const stationId = String(req.query?.stationId || '');
     if (!stationId) return json(res, 400, { error: 'stationId é obrigatório.' });
-    const chats = await getChatList(stationId);
-    return json(res, 200, { chats });
+    const limit = Math.max(1, Math.min(200, Number(req.query?.limit) || 100));
+    if (!baileysConfigured()) return json(res, 200, { chats: [] });
+    try {
+      const data = await baileysRequest(`/sessions/${encodeURIComponent(stationId)}/chats?limit=${limit}`);
+      return json(res, 200, { chats: data.chats || [] });
+    } catch (err) {
+      return json(res, 502, { error: err.message });
+    }
   }
 
   // ── GET: messages for a chat ──
@@ -105,8 +132,15 @@ module.exports = async function baileys(req, res) {
     const jid = String(req.query?.jid || '');
     const limit = Math.max(1, Math.min(200, Number(req.query?.limit) || 50));
     if (!stationId || !jid) return json(res, 400, { error: 'stationId e jid são obrigatórios.' });
-    const messages = await getChatMessages(stationId, jid, limit);
-    return json(res, 200, { messages });
+    if (!baileysConfigured()) return json(res, 200, { messages: [] });
+    try {
+      const data = await baileysRequest(
+        `/sessions/${encodeURIComponent(stationId)}/messages?jid=${encodeURIComponent(jid)}&limit=${limit}`
+      );
+      return json(res, 200, { messages: data.messages || [] });
+    } catch (err) {
+      return json(res, 502, { error: err.message });
+    }
   }
 
   // ── GET: SSE events proxy ──
@@ -134,7 +168,10 @@ module.exports = async function baileys(req, res) {
 
     try {
       const upRes = await fetch(upstream, {
-        headers: { Authorization: `Bearer ${secret}` },
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          'X-Client-Id': process.env.BAILEYS_CLIENT_ID || 'default'
+        },
         signal: req.signal
       });
       const reader = upRes.body.getReader();
@@ -142,21 +179,9 @@ module.exports = async function baileys(req, res) {
       while (!closed) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        res.write(chunk);
-        // Persist message events to Redis for the chat history
-        for (const line of chunk.split('\n')) {
-          if (!line.startsWith('data:')) continue;
-          try {
-            const payload = JSON.parse(line.slice(5).trim());
-            if (payload.id && payload.remoteJid) {
-              await saveBaileysMessage({ ...payload, stationId });
-            }
-            if (payload.status && payload.stationId) {
-              await saveBaileysStation(payload);
-            }
-          } catch (_) {}
-        }
+        // O histórico é persistido no próprio servidor Baileys; aqui apenas
+        // repassamos os eventos em tempo real para o navegador.
+        res.write(decoder.decode(value, { stream: true }));
       }
     } catch (err) {
       if (!closed) res.write(`event: error\ndata: ${JSON.stringify({ error: err.message })}\n\n`);
@@ -168,6 +193,25 @@ module.exports = async function baileys(req, res) {
   }
 
   if (req.method !== 'POST') return json(res, 405, { error: 'Método não permitido' });
+
+  // ── POST: register employee/station (sem conectar) ──
+  if (action === 'register') {
+    const { stationId, agent } = req.body || {};
+    if (!stationId || !agent) return json(res, 400, { error: 'stationId e agent são obrigatórios.' });
+    if (!baileysConfigured()) {
+      await saveBaileysStation({ stationId, agent, status: 'disconnected' });
+      return json(res, 201, { ok: true, stationId, agent, configured: false });
+    }
+    try {
+      const data = await baileysRequest(`/sessions/${encodeURIComponent(stationId)}/register`, {
+        method: 'POST', body: { agent }
+      });
+      await saveBaileysStation({ stationId, agent, status: 'disconnected' });
+      return json(res, 201, data);
+    } catch (err) {
+      return json(res, 502, { error: err.message });
+    }
+  }
 
   // ── POST: start session ──
   if (action === 'start') {
@@ -204,10 +248,10 @@ module.exports = async function baileys(req, res) {
     if (!stationId || !to || !text) return json(res, 400, { error: 'stationId, to e text são obrigatórios.' });
     if (!baileysConfigured()) return json(res, 503, { error: 'Servidor Baileys não configurado.' });
     try {
+      // O servidor Baileys já persiste a mensagem enviada no histórico.
       const data = await baileysRequest(`/sessions/${encodeURIComponent(stationId)}/send`, {
         method: 'POST', body: { to, text }
       });
-      if (data.event) await saveBaileysMessage({ ...data.event, stationId });
       return json(res, 200, data);
     } catch (err) {
       return json(res, 502, { error: err.message });
