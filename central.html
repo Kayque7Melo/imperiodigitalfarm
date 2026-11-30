@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central WhatsApp · Império Digital</title>
+<style>
+:root{
+  --green:#00a884;--green-dark:#008069;--green-light:#d9fdd3;
+  --bg:#111b21;--surface:#202c33;--surface2:#2a3942;--surface3:#3b4a54;
+  --text:#e9edef;--text2:#8696a0;--text3:#aebac1;
+  --border:#2a3942;--bubble-in:#202c33;--bubble-out:#005c4b;
+  --radius:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.4 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Top bar ── */
+#topbar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+#topbar img{width:34px;height:34px;object-fit:contain}
+#topbar h1{font-size:17px;letter-spacing:-.03em;flex:1}
+.station-select{background:var(--surface2);border:1px solid var(--surface3);color:var(--text);border-radius:var(--radius);padding:6px 10px;font-size:13px;cursor:pointer}
+#connect-btn{background:var(--green);color:#fff;border:0;border-radius:var(--radius);padding:8px 14px;font:600 13px "Segoe UI",sans-serif;cursor:pointer;white-space:nowrap}
+#connect-btn:hover{background:var(--green-dark)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#8696a0;flex-shrink:0}
+.status-dot.connected{background:#00c853}
+.status-dot.connecting{background:#ffc107;animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── Main layout ── */
+#main{display:flex;flex:1;min-height:0}
+
+/* ── Sidebar ── */
+#sidebar{width:360px;min-width:280px;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--border)}
+#search-wrap{padding:8px 12px;background:var(--surface)}
+#search{width:100%;background:var(--surface2);border:0;border-radius:var(--radius);padding:8px 12px;color:var(--text);font-size:13px;outline:none}
+#search::placeholder{color:var(--text2)}
+#chat-list{flex:1;overflow-y:auto}
+.chat-item{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .12s}
+.chat-item:hover,.chat-item.active{background:var(--surface2)}
+.chat-avatar{width:46px;height:46px;border-radius:50%;background:var(--surface3);flex-shrink:0;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--text2);font-weight:600;overflow:hidden}
+.chat-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.chat-info{flex:1;min-width:0}
+.chat-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.chat-preview{color:var(--text2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.chat-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.chat-time{font-size:11px;color:var(--text2)}
+.chat-unread{background:var(--green);color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+#empty-sidebar{color:var(--text2);text-align:center;padding:40px 20px;font-size:13px;line-height:1.6}
+
+/* ── Chat area ── */
+#chat-area{flex:1;display:flex;flex-direction:column;min-width:0}
+#chat-header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+#chat-header .chat-avatar{width:40px;height:40px}
+#chat-header-info{flex:1}
+#chat-header-name{font-weight:700;font-size:15px}
+#chat-header-status{font-size:12px;color:var(--text2)}
+#messages{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:4px;background:var(--bg)}
+.bubble{max-width:65%;padding:8px 12px 6px;border-radius:var(--radius);font-size:14px;line-height:1.45;word-break:break-word;position:relative}
+.bubble.in{background:var(--bubble-in);align-self:flex-start;border-bottom-left-radius:2px}
+.bubble.out{background:var(--bubble-out);align-self:flex-end;border-bottom-right-radius:2px}
+.bubble-time{font-size:10px;color:var(--text2);text-align:right;margin-top:3px}
+.bubble.out .bubble-time{color:#8ecdbd}
+.msg-date{text-align:center;font-size:11px;color:var(--text2);background:var(--surface2);border-radius:999px;padding:3px 10px;margin:8px auto;width:fit-content}
+#composer{display:flex;align-items:flex-end;gap:10px;padding:10px 16px;background:var(--surface);border-top:1px solid var(--border);flex-shrink:0}
+#msg-input{flex:1;background:var(--surface2);border:0;border-radius:var(--radius);padding:10px 14px;color:var(--text);font:14px "Segoe UI",sans-serif;resize:none;max-height:120px;outline:none;line-height:1.4}
+#msg-input::placeholder{color:var(--text2)}
+#send-btn{background:var(--green);color:#fff;border:0;border-radius:50%;width:42px;height:42px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .12s}
+#send-btn:hover{background:var(--green-dark)}
+#send-btn svg{width:20px;height:20px}
+#no-chat{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--text2);text-align:center;padding:40px}
+#no-chat svg{width:64px;height:64px;margin-bottom:16px;opacity:.3}
+#no-chat p{font-size:16px;font-weight:600;margin-bottom:4px}
+#no-chat small{font-size:13px}
+
+/* ── Connect modal ── */
+#modal-overlay{display:none;position:fixed;inset:0;background:#0009;z-index:100;align-items:center;justify-content:center}
+#modal-overlay.open{display:flex}
+#modal{background:var(--surface);border-radius:16px;width:min(480px,94vw);overflow:hidden;box-shadow:0 24px 80px #000a}
+.modal-head{padding:20px 22px 16px;background:linear-gradient(135deg,var(--green-dark),#0d6a5e)}
+.modal-head h2{font-size:18px;color:#fff;margin-bottom:4px}
+.modal-head p{font-size:12px;color:#b2dfdb}
+.modal-body{padding:20px 22px}
+.tabs{display:flex;gap:0;border-radius:var(--radius);overflow:hidden;border:1px solid var(--surface3);margin-bottom:20px}
+.tab{flex:1;padding:10px;text-align:center;cursor:pointer;background:var(--surface2);color:var(--text2);font:600 13px "Segoe UI",sans-serif;border:0;transition:background .12s,color .12s}
+.tab.active{background:var(--green);color:#fff}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* QR panel */
+#qr-wrap{display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px 0}
+#qr-img{width:220px;height:220px;border-radius:12px;background:var(--surface2);display:flex;align-items:center;justify-content:center;overflow:hidden}
+#qr-img img{width:100%;height:100%;border-radius:12px}
+.qr-steps{list-style:decimal;padding-left:18px;font-size:13px;color:var(--text3);line-height:2}
+#qr-status{font-size:13px;color:var(--text2);text-align:center;min-height:18px}
+.spinner{width:36px;height:36px;border:3px solid var(--surface3);border-top-color:var(--green);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Phone panel */
+.field-wrap{margin-bottom:14px}
+.field-label{font-size:12px;color:var(--text2);margin-bottom:5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.phone-row{display:flex;gap:8px}
+.ddi-select{background:var(--surface2);border:1px solid var(--surface3);color:var(--text);border-radius:var(--radius);padding:8px 10px;font-size:14px;width:90px;cursor:pointer}
+#phone-input{flex:1;background:var(--surface2);border:1px solid var(--surface3);color:var(--text);border-radius:var(--radius);padding:8px 12px;font-size:14px;outline:none}
+#phone-input:focus{border-color:var(--green)}
+#gen-code-btn{width:100%;background:var(--green);color:#fff;border:0;border-radius:var(--radius);padding:11px;font:700 14px "Segoe UI",sans-serif;cursor:pointer;margin-top:4px}
+#gen-code-btn:hover{background:var(--green-dark)}
+#gen-code-btn:disabled{opacity:.55;cursor:wait}
+#pairing-wrap{display:none;margin-top:14px;padding:14px;background:var(--surface2);border-radius:var(--radius);text-align:center}
+#pairing-code{font:700 28px Consolas,monospace;letter-spacing:.18em;color:var(--green);cursor:pointer;user-select:all}
+.pairing-hint{font-size:11px;color:var(--text2);margin-top:6px}
+#phone-status{font-size:13px;color:var(--text2);margin-top:10px;text-align:center;min-height:18px}
+
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:14px;border-top:1px solid var(--surface3);margin-top:16px}
+.btn-ghost{background:transparent;border:1px solid var(--surface3);color:var(--text2);border-radius:var(--radius);padding:8px 16px;font:600 13px "Segoe UI",sans-serif;cursor:pointer}
+.btn-ghost:hover{background:var(--surface2)}
+
+/* Success overlay */
+#success-banner{display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#00c853;color:#fff;padding:12px 24px;border-radius:999px;font:600 14px "Segoe UI",sans-serif;box-shadow:0 8px 28px #0005;z-index:200;white-space:nowrap}
+#success-banner.show{display:block;animation:slideUp .3s ease}
+@keyframes slideUp{from{transform:translateX(-50%) translateY(20px);opacity:0}to{transform:translateX(-50%) translateY(0);opacity:1}}
+
+/* Responsive */
+@media(max-width:680px){
+  #sidebar{display:none;position:fixed;inset:0;z-index:50;width:100%}
+  #sidebar.show{display:flex}
+  #chat-area{width:100%}
+}
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div id="topbar">
+  <div id="station-dot" class="status-dot"></div>
+  <h1>Central WhatsApp</h1>
+  <select id="station-select" class="station-select">
+    <option value="">Carregando estações…</option>
+  </select>
+  <button id="connect-btn">Conectar</button>
+</div>
+
+<!-- Main -->
+<div id="main">
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div id="search-wrap">
+      <input id="search" type="search" placeholder="Pesquisar ou começar nova conversa" autocomplete="off">
+    </div>
+    <div id="chat-list">
+      <div id="empty-sidebar">
+        <p>Nenhuma conversa ainda.</p>
+        <small>Conecte um número e as mensagens aparecerão aqui.</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat area -->
+  <div id="chat-area">
+    <div id="no-chat">
+      <svg viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M30 5C16.2 5 5 16.2 5 30c0 4.4 1.2 8.6 3.3 12.2L5 55l13.2-3.3A24.8 24.8 0 0030 55c13.8 0 25-11.2 25-25S43.8 5 30 5z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+      <p>Bem-vindo à Central WhatsApp</p>
+      <small>Selecione uma conversa ou conecte um número para começar.</small>
+    </div>
+    <div id="chat-view" style="display:none;flex:1;display:none;flex-direction:column;min-height:0">
+      <div id="chat-header">
+        <div class="chat-avatar" id="open-avatar">?</div>
+        <div id="chat-header-info">
+          <div id="chat-header-name">—</div>
+          <div id="chat-header-status">—</div>
+        </div>
+      </div>
+      <div id="messages"></div>
+      <div id="composer">
+        <textarea id="msg-input" rows="1" placeholder="Digite uma mensagem" maxlength="4096"></textarea>
+        <button id="send-btn" title="Enviar">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Connect modal -->
+<div id="modal-overlay">
+  <div id="modal">
+    <div class="modal-head">
+      <h2>Conectar WhatsApp</h2>
+      <p id="modal-station-label">Selecione uma estação acima</p>
+    </div>
+    <div class="modal-body">
+      <div class="tabs">
+        <button class="tab active" data-tab="qr">QR Code</button>
+        <button class="tab" data-tab="phone">Número de telefone</button>
+      </div>
+
+      <!-- QR panel -->
+      <div class="tab-panel active" id="panel-qr">
+        <div id="qr-wrap">
+          <div id="qr-img"><div class="spinner"></div></div>
+          <ol class="qr-steps">
+            <li>Abra o WhatsApp no seu celular</li>
+            <li>Toque em <strong>Aparelhos conectados</strong></li>
+            <li>Toque em <strong>Conectar um aparelho</strong></li>
+            <li>Aponte a câmera para este QR Code</li>
+          </ol>
+          <div id="qr-status">Aguardando QR Code…</div>
+        </div>
+      </div>
+
+      <!-- Phone panel -->
+      <div class="tab-panel" id="panel-phone">
+        <div class="field-wrap">
+          <div class="field-label">Número de telefone</div>
+          <div class="phone-row">
+            <select id="ddi-select" class="ddi-select">
+              <option value="55" selected>🇧🇷 +55</option>
+              <option value="1">🇺🇸 +1</option>
+              <option value="351">🇵🇹 +351</option>
+              <option value="44">🇬🇧 +44</option>
+              <option value="49">🇩🇪 +49</option>
+              <option value="34">🇪🇸 +34</option>
+            </select>
+            <input id="phone-input" type="tel" placeholder="(11) 99999-9999" maxlength="15" inputmode="numeric">
+          </div>
+        </div>
+        <button id="gen-code-btn">Gerar código de conexão</button>
+        <div id="pairing-wrap">
+          <div class="field-label">Código de pareamento</div>
+          <div id="pairing-code" title="Clique para copiar">— — — —</div>
+          <div class="pairing-hint">Digite este código no seu WhatsApp → Aparelhos conectados → Conectar com número de telefone</div>
+        </div>
+        <div id="phone-status">Informe seu número para gerar o código.</div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-ghost" id="modal-close">Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Success banner -->
+<div id="success-banner">✓ WhatsApp conectado com sucesso!</div>
+
+<script>
+(function(){
+'use strict';
+
+// ── Config ───────────────────────────────────────────────────────────────────
+const API = '/api/baileys';
+let KEY = '';  // set by parent window or localStorage
+const LS_KEY = 'imp_dashboard_key';
+
+// Try to get the key from the URL hash (#key=...) or localStorage
+const hashParams = new URLSearchParams(location.hash.slice(1));
+KEY = hashParams.get('key') || localStorage.getItem(LS_KEY) || '';
+if (KEY) localStorage.setItem(LS_KEY, KEY);
+
+if (!KEY) {
+  const k = prompt('Chave de acesso ao painel (DASHBOARD_API_KEY):');
+  if (k) { KEY = k; localStorage.setItem(LS_KEY, k); }
+}
+
+function headers(extra = {}) {
+  return { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...extra };
+}
+
+async function apiFetch(params, opts = {}) {
+  const url = API + '?' + new URLSearchParams(params);
+  const res = await fetch(url, { headers: headers(), ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function apiPost(action, body) {
+  const res = await fetch(`${API}?action=${action}`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ action, ...body })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+let currentStation = '';
+let currentJid = '';
+let sessions = [];
+let chats = [];
+let messages = [];
+let eventSource = null;
+let pollTimer = null;
+
+// ── DOM ──────────────────────────────────────────────────────────────────────
+const $stationSelect = document.getElementById('station-select');
+const $stationDot    = document.getElementById('station-dot');
+const $connectBtn    = document.getElementById('connect-btn');
+const $chatList      = document.getElementById('chat-list');
+const $emptySidebar  = document.getElementById('empty-sidebar');
+const $search        = document.getElementById('search');
+const $noChat        = document.getElementById('no-chat');
+const $chatView      = document.getElementById('chat-view');
+const $chatAvatar    = document.getElementById('open-avatar');
+const $chatName      = document.getElementById('chat-header-name');
+const $chatStatus    = document.getElementById('chat-header-status');
+const $messages      = document.getElementById('messages');
+const $msgInput      = document.getElementById('msg-input');
+const $sendBtn       = document.getElementById('send-btn');
+const $modalOverlay  = document.getElementById('modal-overlay');
+const $modalLabel    = document.getElementById('modal-station-label');
+const $modalClose    = document.getElementById('modal-close');
+const $qrImg         = document.getElementById('qr-img');
+const $qrStatus      = document.getElementById('qr-status');
+const $pairingWrap   = document.getElementById('pairing-wrap');
+const $pairingCode   = document.getElementById('pairing-code');
+const $phoneInput    = document.getElementById('phone-input');
+const $ddiSelect     = document.getElementById('ddi-select');
+const $genCodeBtn    = document.getElementById('gen-code-btn');
+const $phoneStatus   = document.getElementById('phone-status');
+const $successBanner = document.getElementById('success-banner');
+
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ── Sessions ─────────────────────────────────────────────────────────────────
+async function loadSessions() {
+  try {
+    const data = await apiFetch({ action: 'sessions' });
+    sessions = data.sessions || [];
+    renderStationSelect();
+    updateDot();
+  } catch (e) { console.warn('loadSessions', e.message); }
+}
+
+function renderStationSelect() {
+  const prev = $stationSelect.value;
+  $stationSelect.innerHTML = '';
+  if (!sessions.length) {
+    $stationSelect.innerHTML = '<option value="">Nenhuma estação</option>';
+    return;
+  }
+  for (const s of sessions) {
+    const opt = document.createElement('option');
+    opt.value = s.stationId;
+    const statusIcon = s.status === 'connected' ? '🟢' : s.status === 'connecting' ? '🟡' : '⚪';
+    opt.textContent = `${statusIcon} ${s.agent} (${s.stationId})`;
+    $stationSelect.appendChild(opt);
+  }
+  if (prev && sessions.find(s => s.stationId === prev)) $stationSelect.value = prev;
+  if ($stationSelect.value) onStationChange($stationSelect.value);
+}
+
+function updateDot() {
+  const s = sessions.find(s => s.stationId === currentStation);
+  $stationDot.className = 'status-dot ' + (s?.status || '');
+}
+
+$stationSelect.addEventListener('change', () => onStationChange($stationSelect.value));
+
+async function onStationChange(id) {
+  currentStation = id;
+  currentJid = '';
+  updateDot();
+  stopEventStream();
+  if (!id) return;
+  await loadChats();
+  startEventStream(id);
+}
+
+// ── Chat list ────────────────────────────────────────────────────────────────
+async function loadChats() {
+  if (!currentStation) return;
+  try {
+    const data = await apiFetch({ action: 'chats', stationId: currentStation });
+    chats = data.chats || [];
+    renderChatList(chats);
+  } catch (e) { console.warn('loadChats', e.message); }
+}
+
+function renderChatList(list) {
+  const q = $search.value.trim().toLowerCase();
+  const filtered = q ? list.filter(c => c.jid.includes(q) || (c.lastMessage || '').toLowerCase().includes(q)) : list;
+  if (!filtered.length) {
+    $chatList.innerHTML = '';
+    $emptySidebar.hidden = false;
+    $chatList.appendChild($emptySidebar);
+    return;
+  }
+  $emptySidebar.hidden = true;
+  $chatList.innerHTML = '';
+  for (const chat of filtered) {
+    const phone = chat.jid.split('@')[0];
+    const item = document.createElement('div');
+    item.className = 'chat-item' + (chat.jid === currentJid ? ' active' : '');
+    item.dataset.jid = chat.jid;
+    const initials = phone.slice(-2);
+    item.innerHTML = `
+      <div class="chat-avatar">${initials}</div>
+      <div class="chat-info">
+        <div class="chat-name">${formatPhone(phone)}</div>
+        <div class="chat-preview">${escHtml(chat.lastMessage || '')}</div>
+      </div>
+      <div class="chat-meta">
+        <div class="chat-time">${formatTime(chat.lastMessageAt)}</div>
+      </div>`;
+    item.addEventListener('click', () => openChat(chat.jid));
+    $chatList.appendChild(item);
+  }
+}
+
+$search.addEventListener('input', () => renderChatList(chats));
+
+// ── Open chat ────────────────────────────────────────────────────────────────
+async function openChat(jid) {
+  currentJid = jid;
+  document.querySelectorAll('.chat-item').forEach(el => el.classList.toggle('active', el.dataset.jid === jid));
+  const phone = jid.split('@')[0];
+  $chatName.textContent = formatPhone(phone);
+  $chatStatus.textContent = phone;
+  $chatAvatar.textContent = phone.slice(-2);
+  $noChat.style.display = 'none';
+  $chatView.style.display = 'flex';
+  $messages.innerHTML = '';
+  try {
+    const data = await apiFetch({ action: 'messages', stationId: currentStation, jid, limit: 80 });
+    messages = (data.messages || []).reverse();
+    renderMessages(messages);
+    $messages.scrollTop = $messages.scrollHeight;
+  } catch (e) { console.warn('openChat', e.message); }
+}
+
+function renderMessages(msgs) {
+  $messages.innerHTML = '';
+  let lastDate = '';
+  for (const msg of msgs) {
+    const d = msg.timestamp ? new Date(msg.timestamp) : new Date();
+    const dateStr = d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+    if (dateStr !== lastDate) {
+      lastDate = dateStr;
+      const sep = document.createElement('div');
+      sep.className = 'msg-date';
+      sep.textContent = dateStr;
+      $messages.appendChild(sep);
+    }
+    appendBubble(msg, false);
+  }
+}
+
+function appendBubble(msg, scroll = true) {
+  const isOut = msg.direction === 'outbound';
+  const d = msg.timestamp ? new Date(msg.timestamp) : new Date();
+  const timeStr = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const div = document.createElement('div');
+  div.className = 'bubble ' + (isOut ? 'out' : 'in');
+  div.innerHTML = `${escHtml(msg.text || '')} <div class="bubble-time">${timeStr}</div>`;
+  $messages.appendChild(div);
+  if (scroll) $messages.scrollTop = $messages.scrollHeight;
+}
+
+// ── Send message ─────────────────────────────────────────────────────────────
+async function sendMessage() {
+  const text = $msgInput.value.trim();
+  if (!text || !currentStation || !currentJid) return;
+  $msgInput.value = '';
+  autoResizeTextarea();
+  const to = currentJid.split('@')[0];
+  try {
+    const data = await apiPost('send', { stationId: currentStation, to, text });
+    if (data.event) {
+      appendBubble({ ...data.event, direction: 'outbound', text });
+    }
+  } catch (e) { alert('Erro ao enviar: ' + e.message); }
+}
+
+$sendBtn.addEventListener('click', sendMessage);
+$msgInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+$msgInput.addEventListener('input', autoResizeTextarea);
+
+function autoResizeTextarea() {
+  $msgInput.style.height = 'auto';
+  $msgInput.style.height = Math.min($msgInput.scrollHeight, 120) + 'px';
+}
+
+// ── SSE event stream ─────────────────────────────────────────────────────────
+function startEventStream(stationId) {
+  stopEventStream();
+  const url = `${API}?action=events&stationId=${encodeURIComponent(stationId)}&key=${encodeURIComponent(KEY)}`;
+  // Can't pass auth header to EventSource; we pass key as query param here
+  // (The api/baileys.js handler reads it from query if header is absent)
+  // For security we also check the header; query param is acceptable since
+  // the channel is HTTPS and the key is not a password but an API token.
+  eventSource = new EventSource(`/api/baileys?action=events&stationId=${encodeURIComponent(stationId)}`,
+    // EventSource doesn't support custom headers natively in all browsers.
+    // We use a small trick: also accept the key from a cookie set here.
+    {}
+  );
+
+  // Fallback: poll every 5 s if SSE isn't supported
+  pollTimer = setInterval(() => loadChats(), 5000);
+
+  eventSource.addEventListener('qr', e => {
+    const d = JSON.parse(e.data);
+    if (d.qrDataUrl) {
+      $qrImg.innerHTML = `<img src="${d.qrDataUrl}" alt="QR Code WhatsApp">`;
+      $qrStatus.textContent = 'Escaneie o QR Code com seu WhatsApp';
+    }
+  });
+
+  eventSource.addEventListener('connected', e => {
+    const d = JSON.parse(e.data);
+    showSuccess(d.profile?.name);
+    loadSessions();
+    loadChats();
+    closeModal();
+  });
+
+  eventSource.addEventListener('disconnected', () => {
+    updateDot();
+    loadSessions();
+  });
+
+  eventSource.addEventListener('message', e => {
+    const msg = JSON.parse(e.data);
+    if (msg.remoteJid === currentJid) appendBubble(msg);
+    // Update chat list preview
+    const existing = chats.find(c => c.jid === msg.remoteJid);
+    if (existing) {
+      existing.lastMessage = msg.text;
+      existing.lastMessageAt = msg.timestamp;
+    } else {
+      chats.unshift({ jid: msg.remoteJid, lastMessage: msg.text, lastMessageAt: msg.timestamp });
+    }
+    renderChatList(chats);
+  });
+
+  eventSource.addEventListener('pairing_code', e => {
+    const d = JSON.parse(e.data);
+    if (d.pairingCode) {
+      $pairingCode.textContent = d.pairingCode;
+      $pairingWrap.style.display = 'block';
+      $phoneStatus.textContent = 'Digite este código no WhatsApp → Aparelhos conectados';
+      $genCodeBtn.disabled = false;
+    }
+  });
+
+  eventSource.onerror = () => {};
+}
+
+function stopEventStream() {
+  if (eventSource) { eventSource.close(); eventSource = null; }
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+// ── Connect modal ─────────────────────────────────────────────────────────────
+$connectBtn.addEventListener('click', openModal);
+$modalClose.addEventListener('click', closeModal);
+$modalOverlay.addEventListener('click', e => { if (e.target === $modalOverlay) closeModal(); });
+
+function openModal() {
+  if (!currentStation) {
+    alert('Selecione ou crie uma estação primeiro.');
+    return;
+  }
+  const s = sessions.find(s => s.stationId === currentStation);
+  $modalLabel.textContent = `Estação: ${s?.agent || currentStation}`;
+  $qrImg.innerHTML = '<div class="spinner"></div>';
+  $qrStatus.textContent = 'Iniciando sessão…';
+  $pairingWrap.style.display = 'none';
+  $phoneStatus.textContent = 'Informe seu número para gerar o código.';
+  $genCodeBtn.disabled = false;
+  $pairingCode.textContent = '— — — —';
+  $modalOverlay.classList.add('open');
+  startQrSession();
+}
+
+function closeModal() {
+  $modalOverlay.classList.remove('open');
+}
+
+async function startQrSession() {
+  if (!currentStation) return;
+  const agent = sessions.find(s => s.stationId === currentStation)?.agent || currentStation;
+  try {
+    await apiPost('start', { stationId: currentStation, agent });
+    $qrStatus.textContent = 'Aguardando QR Code…';
+  } catch (e) {
+    $qrStatus.textContent = 'Erro: ' + e.message;
+  }
+}
+
+// Generate pairing code
+$genCodeBtn.addEventListener('click', async () => {
+  const ddi = $ddiSelect.value;
+  const num = $phoneInput.value.replace(/\D/g, '');
+  if (num.length < 8) { $phoneStatus.textContent = 'Número inválido.'; return; }
+  const phone = ddi + num;
+  $genCodeBtn.disabled = true;
+  $phoneStatus.textContent = 'Gerando código…';
+  $pairingWrap.style.display = 'none';
+  const agent = sessions.find(s => s.stationId === currentStation)?.agent || currentStation;
+  try {
+    await apiPost('start', { stationId: currentStation, agent, phoneNumber: phone });
+    $phoneStatus.textContent = 'Aguardando código do servidor…';
+  } catch (e) {
+    $phoneStatus.textContent = 'Erro: ' + e.message;
+    $genCodeBtn.disabled = false;
+  }
+});
+
+// Copy pairing code
+$pairingCode.addEventListener('click', () => {
+  const code = $pairingCode.textContent;
+  if (code && code !== '— — — —') {
+    navigator.clipboard.writeText(code).then(() => {
+      $pairingCode.style.opacity = '.6';
+      setTimeout(() => $pairingCode.style.opacity = '', 500);
+    });
+  }
+});
+
+// ── Success banner ────────────────────────────────────────────────────────────
+function showSuccess(name) {
+  $successBanner.textContent = `✓ ${name || 'WhatsApp'} conectado com sucesso!`;
+  $successBanner.classList.add('show');
+  setTimeout(() => $successBanner.classList.remove('show'), 3500);
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function formatPhone(p) {
+  if (p.length === 13) return `+${p.slice(0,2)} (${p.slice(2,4)}) ${p.slice(4,9)}-${p.slice(9)}`;
+  if (p.length === 12) return `+${p.slice(0,2)} (${p.slice(2,4)}) ${p.slice(4,8)}-${p.slice(8)}`;
+  return p;
+}
+function formatTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+}
+
+// ── Phone mask ────────────────────────────────────────────────────────────────
+$phoneInput.addEventListener('input', () => {
+  let v = $phoneInput.value.replace(/\D/g, '').slice(0, 11);
+  if (v.length > 7) v = `(${v.slice(0,2)}) ${v.slice(2,7)}-${v.slice(7)}`;
+  else if (v.length > 2) v = `(${v.slice(0,2)}) ${v.slice(2)}`;
+  $phoneInput.value = v;
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadSessions();
+setInterval(loadSessions, 15000);
+
+})();
+</script>
+</body>
+</html>

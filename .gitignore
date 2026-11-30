@@ -3,3 +3,6 @@
 !.env.example
 node_modules
 .vercel
+baileys-server/node_modules
+baileys-server/sessions
+baileys-server/.env

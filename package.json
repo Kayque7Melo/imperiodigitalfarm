@@ -1,8 +1,8 @@
 {
   "name": "imperio-digital-farm-backend",
   "private": true,
-  "version": "0.1.0",
-  "description": "Webhook e mensageria da WhatsApp Cloud API para a Império Digital",
+  "version": "0.2.0",
+  "description": "Webhook, mensageria e proxy Baileys para Império Digital Farm",
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test test/*.test.js"
