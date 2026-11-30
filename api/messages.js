@@ -1,5 +1,5 @@
 const { dashboardAuthorized, json } = require('../lib/http');
-const { recentEvents } = require('../lib/store');
+const { recentEvents, stationById } = require('../lib/store');
 const { sendText } = require('../lib/whatsapp');
 
 module.exports = async function messages(req, res) {
@@ -9,7 +9,10 @@ module.exports = async function messages(req, res) {
     return json(res, 200, { events: await recentEvents(limit) });
   }
   if (req.method !== 'POST') return json(res, 405, { error: 'Método não permitido' });
-  const { phoneNumberId, to, text } = req.body || {};
+  const { stationId, phoneNumberId: suppliedPhoneNumberId, to, text } = req.body || {};
+  const station = stationId ? await stationById(String(stationId)) : null;
+  const phoneNumberId = station?.phoneNumberId || suppliedPhoneNumberId;
+  if (stationId && !station) return json(res, 404, { error: 'Estação não vinculada a um número oficial.' });
   if (!/^[0-9]{5,30}$/.test(String(phoneNumberId)) || !/^[0-9]{5,30}$/.test(String(to)) || typeof text !== 'string' || !text.trim() || text.length > 4096) {
     return json(res, 400, { error: 'phoneNumberId, to e text são obrigatórios.' });
   }

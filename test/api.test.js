@@ -6,6 +6,8 @@ const webhook = require('../api/webhook');
 const messages = require('../api/messages');
 const { inboundEvents } = require('../lib/whatsapp');
 const { verifiedSignature } = require('../lib/http');
+const { createState, consumeState, publicConfig } = require('../lib/onboarding');
+const { saveStation, stationForPhone } = require('../lib/store');
 
 function response() {
   return {
@@ -48,4 +50,26 @@ test('rejects dashboard message reads without a dashboard key', async () => {
   await messages({ method: 'GET', headers: {}, query: {} }, res);
   assert.equal(res.statusCode, 401);
   assert.match(res.body, /Não autorizado/);
+});
+
+test('creates a single-use state for official embedded signup', async () => {
+  const state = await createState('Ana', 'mesa-ana');
+  assert.match(state, /^[A-Za-z0-9_-]{30,}$/);
+  const pending = await consumeState(state);
+  assert.equal(pending.agent, 'Ana');
+  assert.equal(pending.stationId, 'mesa-ana');
+  assert.equal(typeof pending.createdAt, 'string');
+  assert.equal(await consumeState(state), null);
+});
+
+test('maps an official number to its station without storing an access token', async () => {
+  await saveStation({ id: 'mesa-ana', agent: 'Ana', wabaId: '12345', phoneNumberId: '67890' });
+  const station = await stationForPhone('67890');
+  assert.equal(station.agent, 'Ana');
+  assert.equal(Object.hasOwn(station, 'accessToken'), false);
+});
+
+test('exposes only non-secret Meta embedded-signup configuration', () => {
+  process.env.META_APP_ID = '123'; process.env.META_EMBEDDED_SIGNUP_CONFIG_ID = '456';
+  assert.deepEqual(publicConfig(), { appId: '123', configId: '456', graphVersion: process.env.WHATSAPP_GRAPH_VERSION || 'v23.0' });
 });
