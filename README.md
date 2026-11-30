@@ -7,7 +7,7 @@ Backend para receber eventos da WhatsApp Cloud API, validá-los, deduplicá-los 
 1. No Meta Developers, abra o app já criado e adicione o produto **WhatsApp**.
 2. Crie um token de System User com as permissões necessárias e registre cada número comercial na sua WABA.
 3. Crie um banco Redis com API REST. Ele é obrigatório em produção para impedir duplicação de webhooks e reter o histórico.
-4. No Vercel, copie as chaves de `.env.example` para **Project Settings → Environment Variables**. Nunca publique `.env`.
+4. No Vercel, copie as chaves de `.env.example` para **Project Settings → Environment Variables**. Nunca publique `.env`. O backend aceita `DASHBOARD_API_KEY` (preferencial) ou `CHAVE_API_DO_PAINEL` para compatibilidade com a variável já cadastrada.
 5. Faça o deploy. Use `https://SEU-DOMINIO/api/webhook` como Callback URL no painel da Meta e informe o mesmo `WHATSAPP_VERIFY_TOKEN`.
 
 ## Endpoints
